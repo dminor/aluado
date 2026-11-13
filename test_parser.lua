@@ -75,5 +75,40 @@ assertEq(P.parse(T.tokenize("1 2\n3")), {type=P.nodes.Chunk,
                                          body={[1]={type=P.nodes.Number, lhs=1},
                                                [2]={type=P.nodes.Number, lhs=2},
                                                [3]={type=P.nodes.Number, lhs=3}}})
+assertEq(P.parse(T.tokenize("x")), {type=P.nodes.Chunk,
+                                    body={[1]={type=P.nodes.Identifier, lhs="x"}}})
+assertEq(P.parse(T.tokenize("-x")), {type=P.nodes.Chunk,
+                                     body={[1]={type=P.nodes.Prim,
+                                                op="-",
+                                                lhs={type=P.nodes.Identifier, lhs="x"}}}})
+assertEq(P.parse(T.tokenize("x = 2")), {type=P.nodes.Chunk,
+                                        body={[1]={type=P.nodes.Assignment,
+                                                   local_scope=false,
+                                                   lhs={type=P.nodes.Identifier,
+                                                        lhs="x"},
+                                                   rhs={type=P.nodes.Number,
+                                                        lhs=2}}}})
+assertEq(P.parse(T.tokenize("local x = 2")), {type=P.nodes.Chunk,
+                                              body={[1]={type=P.nodes.Assignment,
+                                                         local_scope=true,
+                                                         lhs={type=P.nodes.Identifier,
+                                                              lhs="x"},
+                                                         rhs={type=P.nodes.Number,
+                                                              lhs=2}}}})
+assertEq(P.parse(T.tokenize("x = 2 + 3")), {type=P.nodes.Chunk,
+                                            body={[1]={type=P.nodes.Assignment,
+                                                       local_scope=false,
+                                                       lhs={type=P.nodes.Identifier,
+                                                            lhs="x"},
+                                                       rhs={type=P.nodes.Prim,
+                                                            op="+",
+                                                            rhs={
+                                                              type=P.nodes.Number,
+                                                              lhs=3,
+                                                            },
+                                                            lhs={
+                                                              type=P.nodes.Number,
+                                                              lhs=2,
+                                                            }}}}})
 
 assertError(function () P.parse(T.tokenize("+2")) end, "unexpected token: +")
