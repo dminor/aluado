@@ -1,0 +1,156 @@
+P = require "parser"
+T = require "tokenizer"
+I = require "interpreter"
+C = require "compiler"
+
+function assertEq(a, b)
+  assert(type(a) == type(b), string.format("type mismatch, expected: %s, received: %s", type(b), type(a)));
+
+  if type(b) == 'table' then
+    for k,v in pairs(b) do
+      assertEq(a[k], v)
+    end
+    for k,v in pairs(a) do
+      assert(b[k] ~= nil, string.format("found extra key: %s", k))
+    end
+  else
+    assert(a == b, string.format("expected: %s, received: %s", b, a))
+  end
+end
+
+function assertEvalEq(str, pass)
+  local ast = P.parse(T.tokenize(str))
+  local a = I.eval(ast)
+  pass(ast)
+  local b = I.eval(ast)
+  assert(a == b, string.format("expected: %s, received: %s", a, b))
+end
+
+local ast = P.parse(T.tokenize("x = 1\nlocal x = 2\nx + 1\n"))
+C.uniquify(ast)
+assertEq(ast, {type=P.nodes.Chunk,
+               body={[1]={type=P.nodes.Assignment,
+                          local_scope=false,
+                          lhs={type=P.nodes.Identifier,
+                               lhs="x"},
+                          rhs={type=P.nodes.Number,
+                               lhs=1}},
+                     [2]={type=P.nodes.Assignment,
+                          local_scope=true,
+                          lhs={type=P.nodes.Identifier,
+                               lhs="*x-00001"},
+                          rhs={type=P.nodes.Number,
+                               lhs=2}},
+                     [3]={type=P.nodes.Prim,
+                          op="+",
+                          lhs={type=P.nodes.Identifier, lhs="*x-00001"},
+                          rhs={type=P.nodes.Number, lhs=1}}}})
+
+local ast = P.parse(T.tokenize("x = 1\nlocal x = -x\n"))
+C.uniquify(ast)
+assertEq(ast, {type=P.nodes.Chunk,
+               body={[1]={type=P.nodes.Assignment,
+                          local_scope=false,
+                          lhs={type=P.nodes.Identifier,
+                               lhs="x"},
+                          rhs={type=P.nodes.Number,
+                               lhs=1}},
+                     [2]={type=P.nodes.Assignment,
+                          local_scope=true,
+                          lhs={type=P.nodes.Identifier,
+                               lhs="*x-00001"},
+                          rhs={type=P.nodes.Prim,
+                               op="-",
+                               lhs={type=P.nodes.Identifier, lhs="x"}}}}})
+
+local ast = P.parse(T.tokenize("local x = 1\nlocal x = x\nlocal x = x + 1\n"))
+C.uniquify(ast)
+assertEq(ast, {type=P.nodes.Chunk,
+               body={[1]={type=P.nodes.Assignment,
+                          local_scope=true,
+                          lhs={type=P.nodes.Identifier,
+                               lhs="x"},
+                          rhs={type=P.nodes.Number,
+                               lhs=1}},
+                     [2]={type=P.nodes.Assignment,
+                          local_scope=true,
+                          lhs={type=P.nodes.Identifier,
+                               lhs="*x-00001"},
+                          rhs={type=P.nodes.Identifier,
+                               lhs="x"}},
+                     [3]={type=P.nodes.Assignment,
+                          local_scope=true,
+                          lhs={type=P.nodes.Identifier,
+                               lhs="*x-00002"},
+                          rhs={type=P.nodes.Prim,
+                               op="+",
+                               lhs={type=P.nodes.Identifier, lhs="*x-00001"},
+                               rhs={type=P.nodes.Number, lhs=1}}}}})
+
+local ast = P.parse(T.tokenize("1 + 2"))
+C.remove_complex_operands(ast)
+assertEq(ast, {type=P.nodes.Chunk,
+               body={[1]={type=P.nodes.Prim,
+                          op="+",
+                          lhs={type=P.nodes.Number,
+                               lhs=1},
+                          rhs={type=P.nodes.Number,
+                               lhs=2}}}})
+
+local ast = P.parse(T.tokenize("1 + 2 + 3"))
+C.remove_complex_operands(ast)
+assertEq(ast, {type=P.nodes.Chunk,
+               body={[1]={type=P.nodes.Chunk,
+                          body={[1]={type=P.nodes.Assignment,
+                                     local_scope=true,
+                                     lhs={type=P.nodes.Identifier,
+                                          lhs="*tmp-00001"},
+                                     rhs={type=P.nodes.Prim,
+                                          op="+",
+                                          lhs={type=P.nodes.Number,
+                                               lhs=2},
+                                          rhs={type=P.nodes.Number,
+                                               lhs=3}}},
+                                [2]={type=P.nodes.Prim,
+                                     op="+",
+                                     lhs={type=P.nodes.Number,
+                                          lhs=1},
+                                     rhs={type=P.nodes.Identifier,
+                                          lhs="*tmp-00001"}}}}}})
+
+assertEvalEq("1 + 2 + 3", C.remove_complex_operands)
+
+local ast = P.parse(T.tokenize("1 + 2 + 3 + 4"))
+C.remove_complex_operands(ast)
+assertEvalEq("1 + 2 + 3 + 4", C.remove_complex_operands)
+
+local ast = P.parse(T.tokenize("-1"))
+C.remove_complex_operands(ast)
+assertEq(ast, {type=P.nodes.Chunk,
+               body={[1]={type=P.nodes.Prim,
+                          op="-",
+                          lhs={type=P.nodes.Number,
+                               lhs=1}}}})
+
+local ast = P.parse(T.tokenize("1 - -2"))
+C.remove_complex_operands(ast)
+assertEq(ast, {type=P.nodes.Chunk,
+               body={[1]={type=P.nodes.Chunk,
+                          body={[1]={type=P.nodes.Assignment,
+                                     local_scope=true,
+                                     lhs={type=P.nodes.Identifier,
+                                          lhs="*tmp-00001"},
+                                     rhs={type=P.nodes.Prim,
+                                          op="-",
+                                          lhs={type=P.nodes.Number,
+                                               lhs=2}}},
+                                [2]={type=P.nodes.Prim,
+                                     op="-",
+                                     lhs={type=P.nodes.Number,
+                                          lhs=1},
+                                     rhs={type=P.nodes.Identifier,
+                                          lhs="*tmp-00001"}}}}}})
+
+assertEvalEq("1 - -2", C.remove_complex_operands)
+assertEvalEq("-1 - -2", C.remove_complex_operands)
+assertEvalEq("-1 - -2 -3", C.remove_complex_operands)
