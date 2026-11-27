@@ -7,9 +7,9 @@ Aluado is a compiler for a subset of Lua, written in Lua.
     chunk       -> statement*
     statement   -> assignment | expression
     assignment  -> "local"? identifier "=" expression
-    expression  -> value | primitive
-    primitive   -> unary_minus | expression "+" expression | expression "-" expression
-    unary_minus -> "-" (unary_minus | value)
+    expression  -> binary
+    binary      -> unary ( ("+" | "-") unary)*
+    unary       -> "-" (unary | value)
     value       -> identifier | number
     identifier  -> [A-Za-z]+
     number      -> [0-9]+

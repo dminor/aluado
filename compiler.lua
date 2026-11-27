@@ -37,11 +37,11 @@ function compiler.uniquify(ast, state)
     if depth == 0 then
       state.env[1][id] = id
     end
-  elseif ast.type == P.nodes.Prim then
+  elseif ast.type == P.nodes.BinaryOp then
     compiler.uniquify(ast.lhs, state)
-    if (ast.rhs) then
-      compiler.uniquify(ast.rhs, state)
-    end
+    compiler.uniquify(ast.rhs, state)
+  elseif ast.type == P.nodes.UnaryOp then
+    compiler.uniquify(ast.lhs, state)
   elseif ast.type == P.nodes.Identifier then
     local depth = #state.env
     while depth > 0 do
@@ -59,11 +59,10 @@ end
 
 function compiler.remove_complex_operands(ast, state)
   -- This pass renames introduces temporary variables to hold
-  -- intermediate results so that arguments to Prim are always
-  -- Values.
+  -- intermediate results so that arguments to operations are
+  -- always values.
   function is_complex(node)
-    return node ~= nil and
-           node.type ~= P.nodes.Identifier and
+    return node.type ~= P.nodes.Identifier and
            node.type ~= P.nodes.Number
   end
 
@@ -76,29 +75,44 @@ function compiler.remove_complex_operands(ast, state)
     end
   elseif ast.type == P.nodes.Assignment then
     compiler.remove_complex_operands(ast.rhs, state)
-  elseif ast.type == P.nodes.Prim then
+  elseif ast.type == P.nodes.BinaryOp then
     if is_complex(ast.lhs) then
-      assert(ast.lhs.rhs == nil)
       local result = {type=P.nodes.Chunk, body={}}
       local tmp_id = string.format("*tmp-%05d", state.next_id)
       state.next_id = state.next_id + 1
       table.insert(result.body, {
         type=P.nodes.Assignment,
+        local_scope=true,
         lhs={type=P.nodes.Identifier, lhs=tmp_id},
         rhs=ast.lhs})
       compiler.remove_complex_operands(ast.lhs, state)
-      table.insert(result.body, {
-        type=P.nodes.Prim,
-        op=ast.op,
-        lhs = {type=P.nodes.Identifier, lhs=tmp_id},
-        rhs = ast.rhs})
+      if is_complex(ast.rhs) then
+        local tmp_id2 = string.format("*tmp-%05d", state.next_id)
+        state.next_id = state.next_id + 1
+        table.insert(result.body, {
+          type=P.nodes.Assignment,
+          local_scope=true,
+          lhs={type=P.nodes.Identifier, lhs=tmp_id2},
+          rhs=ast.rhs})
+        compiler.remove_complex_operands(ast.rhs, state)
+        table.insert(result.body, {
+          type=P.nodes.BinaryOp,
+          op=ast.op,
+          lhs = {type=P.nodes.Identifier, lhs=tmp_id},
+          rhs = {type=P.nodes.Identifier, lhs=tmp_id2}})
+      else
+        table.insert(result.body, {
+          type=P.nodes.BinaryOp,
+          op=ast.op,
+          lhs = {type=P.nodes.Identifier, lhs=tmp_id},
+          rhs = ast.rhs})
+      end
       ast.type = result.type
       ast.body = result.body
       ast.op = nil
       ast.lhs = nil
       ast.rhs = nil
-    end
-    if is_complex(ast.rhs) then
+    elseif is_complex(ast.rhs) then
       assert(not is_complex(ast.lhs))
       local result = {type=P.nodes.Chunk, body={}}
       local tmp_id = string.format("*tmp-%05d", state.next_id)
@@ -110,7 +124,7 @@ function compiler.remove_complex_operands(ast, state)
         rhs=ast.rhs})
       compiler.remove_complex_operands(ast.rhs, state)
       table.insert(result.body, {
-        type=P.nodes.Prim,
+        type=P.nodes.BinaryOp,
         op=ast.op,
         lhs = ast.lhs,
         rhs = {type=P.nodes.Identifier, lhs=tmp_id}})
@@ -120,7 +134,28 @@ function compiler.remove_complex_operands(ast, state)
       ast.lhs = nil
       ast.rhs = nil
     end
-  end
+  elseif ast.type == P.nodes.UnaryOp then
+    if is_complex(ast.lhs) then
+      local result = {type=P.nodes.Chunk, body={}}
+      local tmp_id = string.format("*tmp-%05d", state.next_id)
+      state.next_id = state.next_id + 1
+      table.insert(result.body, {
+        type=P.nodes.Assignment,
+        lhs={type=P.nodes.Identifier, lhs=tmp_id},
+        rhs=ast.lhs})
+      compiler.remove_complex_operands(ast.lhs, state)
+      table.insert(result.body, {
+        type=P.nodes.UnaryOp,
+        op=ast.op,
+        lhs = {type=P.nodes.Identifier, lhs=tmp_id},
+        rhs = ast.rhs})
+      ast.type = result.type
+      ast.body = result.body
+      ast.op = nil
+      ast.lhs = nil
+      ast.rhs = nil
+    end
+ end
 end
 
 compiler.passes = {

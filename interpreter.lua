@@ -35,17 +35,16 @@ function interpreter.eval(ast, state)
         state.env[1][id] = interpreter.eval(ast.rhs, state)
       end
     end
-  elseif ast.type == P.nodes.Prim then
+  elseif ast.type == P.nodes.BinaryOp then
     if ast.op == "+" then
       return interpreter.eval(ast.lhs, state) + interpreter.eval(ast.rhs, state)
     else
       assert(ast.op == "-")
-      if ast.rhs == nil then
-        return -interpreter.eval(ast.lhs, state)
-      else
-        return interpreter.eval(ast.lhs, state) - interpreter.eval(ast.rhs, state)
-      end
+      return interpreter.eval(ast.lhs, state) - interpreter.eval(ast.rhs, state)
     end
+  elseif ast.type == P.nodes.UnaryOp then
+    assert(ast.op == "-")
+    return -interpreter.eval(ast.lhs, state)
   elseif ast.type == P.nodes.Identifier then
     local depth = #state.env
     while depth > 0 do

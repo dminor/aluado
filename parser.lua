@@ -5,7 +5,8 @@ local T = require "tokenizer"
 parser.nodes = {
   Number="Number",
   Identifier="Identifier",
-  Prim="Primitive",
+  UnaryOp="UnaryOp",
+  BinaryOp="BinaryOp",
   Assignment="Assignment",
   Chunk="Chunk",
 }
@@ -52,33 +53,23 @@ function value(idx, tokens)
   end
 end
 
-function unary_minus(idx, tokens)
-  local result = {type=parser.nodes.Prim}
-  result.op = "-"
-  local lhs
-  local peek = tokens[idx + 1]
-  if peek == T.tokens.MINUS then
-    idx, lhs = unary_minus(idx + 1, tokens)
-  elseif peek == T.tokens.NUM or peek == T.tokens.ID then
-    idx, lhs = value(idx + 1, tokens)
-  else
-    error(string.format("unexpected token: %s while parsing unary minus", T.tokens[idx]))
+function unary(idx, tokens)
+  if tokens[idx] == T.tokens.MINUS then
+    local result = {type=parser.nodes.UnaryOp}
+    result.op = "-"
+    local lhs
+    idx, lhs = unary(idx + 1, tokens)
+    result.lhs = lhs
+    return idx, result
   end
-  result.lhs = lhs
-  return idx, result
+  return value(idx, tokens)
 end
 
-function primitive(idx, tokens)
-  local result = {type=parser.nodes.Prim}
+function binary(idx, tokens)
   local lhs
-  if tokens[idx] == T.tokens.MINUS then
-    idx, lhs = unary_minus(idx, tokens)
-  elseif tokens[idx] == T.tokens.NUM or tokens[idx] == T.tokens.ID then
-    idx, lhs = value(idx, tokens)
-  else
-    error(string.format("unexpected token: %s while parsing primitive", T.tokens[idx]))
-  end
-  if tokens[idx] == T.tokens.PLUS or tokens[idx] == T.tokens.MINUS then
+  idx, lhs = unary(idx, tokens)
+  while tokens[idx] == T.tokens.PLUS or tokens[idx] == T.tokens.MINUS do
+    local result = {type=parser.nodes.BinaryOp}
     result.lhs = lhs
     if tokens[idx] == T.tokens.PLUS then
       result.op = "+"
@@ -87,27 +78,15 @@ function primitive(idx, tokens)
     end
     idx = idx + 1
     local rhs
-    idx, rhs = expression(idx, tokens)
+    idx, rhs = unary(idx, tokens)
     result.rhs = rhs
-    return idx, result
-  else
-    return idx, lhs
+    lhs = result
   end
+  return idx, lhs
 end
 
 function expression(idx, tokens)
-  local result
-  if tokens[idx] == T.tokens.NUM or tokens[idx] == T.tokens.ID then
-    local peek = tokens[idx + 2]
-    if peek == T.tokens.PLUS or peek == T.tokens.MINUS then
-      idx, result = primitive(idx, tokens)
-    else
-      idx, result = value(idx, tokens)
-    end
-  else
-    idx, result = primitive(idx, tokens)
-  end
-  return idx, result
+  return binary(idx, tokens)
 end
 
 function assignment(idx, tokens)

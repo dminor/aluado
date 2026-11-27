@@ -26,51 +26,48 @@ assertEq(P.parse(T.tokenize("2")), {type=P.nodes.Chunk,
                                     body={[1]={type=P.nodes.Number, lhs=2}}})
 assertEq(P.parse(T.tokenize("-2")), {type=P.nodes.Chunk,
                                      body={[1]={
-                                       type=P.nodes.Prim,
+                                       type=P.nodes.UnaryOp,
                                        op="-",
                                        lhs={type=P.nodes.Number, lhs=2}}}})
 assertEq(P.parse(T.tokenize("--2")), {type=P.nodes.Chunk,
                                      body={[1]={
-                                       type=P.nodes.Prim,
+                                       type=P.nodes.UnaryOp,
                                        op="-",
                                        lhs={
-                                         type=P.nodes.Prim,
+                                         type=P.nodes.UnaryOp,
                                          op="-",
                                          lhs={type=P.nodes.Number, lhs=2}}}}})
 assertEq(P.parse(T.tokenize("3-2")), {type=P.nodes.Chunk,
                                       body={[1]={
-                                        type=P.nodes.Prim,
+                                        type=P.nodes.BinaryOp,
                                         op="-",
                                         lhs={type=P.nodes.Number, lhs=3},
                                         rhs={type=P.nodes.Number, lhs=2}}}})
 assertEq(P.parse(T.tokenize("3+2-5")), {type=P.nodes.Chunk,
-                                        body={[1]={type=P.nodes.Prim,
-                                              op="+",
+                                        body={[1]={type=P.nodes.BinaryOp,
+                                              op="-",
                                               lhs={
-                                                type=P.nodes.Number,
-                                                lhs=3
-                                              },
+                                                type=P.nodes.BinaryOp,
+                                                op="+",
+                                                lhs={type=P.nodes.Number, lhs=3},
+                                                rhs={type=P.nodes.Number, lhs=2}},
                                               rhs={
-                                                type=P.nodes.Prim,
-                                                op="-",
-                                                lhs={type=P.nodes.Number, lhs=2},
-                                                rhs={type=P.nodes.Number, lhs=5}}}}})
+                                                type=P.nodes.Number,
+                                                lhs=5
+                                              }}}})
 assertEq(P.parse(T.tokenize("-3+2-5")), {type=P.nodes.Chunk,
-                                         body={[1]={type=P.nodes.Prim,
-                                               op="+",
+                                         body={[1]={type=P.nodes.BinaryOp,
+                                               op="-",
                                                lhs={
-                                                 type=P.nodes.Prim,
-                                                 op="-",
-                                                 lhs={
-                                                   type=P.nodes.Number,
-                                                   lhs=3
-                                                 }},
-                                               rhs={
-                                                 type=P.nodes.Prim,
-                                                 op="-",
-                                                 lhs={type=P.nodes.Number, lhs=2},
-                                                 rhs={type=P.nodes.Number, lhs=5}}}}})
-
+                                                 type=P.nodes.BinaryOp,
+                                                 op="+",
+                                                 lhs={type=P.nodes.UnaryOp,
+                                                      op="-",
+                                                      lhs={type=P.nodes.Number,
+                                                           lhs=3}},
+                                                 rhs={type=P.nodes.Number, lhs=2}},
+                                               rhs={type=P.nodes.Number,
+                                                    lhs=5}}}})
 assertEq(P.parse(T.tokenize("1 2\n3")), {type=P.nodes.Chunk,
                                          body={[1]={type=P.nodes.Number, lhs=1},
                                                [2]={type=P.nodes.Number, lhs=2},
@@ -78,7 +75,7 @@ assertEq(P.parse(T.tokenize("1 2\n3")), {type=P.nodes.Chunk,
 assertEq(P.parse(T.tokenize("x")), {type=P.nodes.Chunk,
                                     body={[1]={type=P.nodes.Identifier, lhs="x"}}})
 assertEq(P.parse(T.tokenize("-x")), {type=P.nodes.Chunk,
-                                     body={[1]={type=P.nodes.Prim,
+                                     body={[1]={type=P.nodes.UnaryOp,
                                                 op="-",
                                                 lhs={type=P.nodes.Identifier, lhs="x"}}}})
 assertEq(P.parse(T.tokenize("x = 2")), {type=P.nodes.Chunk,
@@ -100,7 +97,7 @@ assertEq(P.parse(T.tokenize("x = 2 + 3")), {type=P.nodes.Chunk,
                                                        local_scope=false,
                                                        lhs={type=P.nodes.Identifier,
                                                             lhs="x"},
-                                                       rhs={type=P.nodes.Prim,
+                                                       rhs={type=P.nodes.BinaryOp,
                                                             op="+",
                                                             rhs={
                                                               type=P.nodes.Number,
