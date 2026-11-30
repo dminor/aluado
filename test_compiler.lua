@@ -26,6 +26,17 @@ function assertEvalEq(str, pass)
   assert(a == b, string.format("expected: %s, received: %s", a, b))
 end
 
+function assertExplicateEvalEq(str)
+  local ast = P.parse(T.tokenize(str))
+  local a = I.eval(ast)
+  compiler.uniquify(ast)
+  compiler.remove_complex_operands(ast)
+  local explicated = {type=P.nodes.Chunk, body={}}
+  compiler.explicate_control(ast, explicated)
+  local b = I.eval(explicated)
+  assert(a == b, string.format("expected: %s, received: %s", a, b))
+end
+
 local ast = P.parse(T.tokenize("x = 1\nlocal x = 2\nx + 1\n"))
 C.uniquify(ast)
 assertEq(ast, {type=P.nodes.Chunk,
@@ -119,9 +130,6 @@ assertEq(ast, {type=P.nodes.Chunk,
                                           lhs=3}}}}}})
 
 assertEvalEq("1 + 2 + 3", C.remove_complex_operands)
-
-local ast = P.parse(T.tokenize("1 + 2 + 3 + 4"))
-C.remove_complex_operands(ast)
 assertEvalEq("1 + 2 + 3 + 4", C.remove_complex_operands)
 
 local ast = P.parse(T.tokenize("-1"))
@@ -154,3 +162,57 @@ assertEq(ast, {type=P.nodes.Chunk,
 assertEvalEq("1 - -2", C.remove_complex_operands)
 assertEvalEq("-1 - -2", C.remove_complex_operands)
 assertEvalEq("-1 - -2 -3", C.remove_complex_operands)
+
+local ast = P.parse(T.tokenize("1 + 2 + 3 + 4"))
+C.remove_complex_operands(ast)
+local result = {type=P.nodes.Chunk, body={}}
+C.explicate_control(ast, result)
+assertEq(result, {type=P.nodes.Chunk,
+                  body={[1]={type=P.nodes.Assignment,
+                             local_scope=true,
+                             lhs={type=P.nodes.Identifier, lhs="*tmp-00002"},
+                             rhs={type=P.nodes.BinaryOp,
+                                  op="+",
+                                  lhs={type=P.nodes.Number, lhs=1},
+                                  rhs={type=P.nodes.Number, lhs=2}}},
+                        [2]={type=P.nodes.Assignment,
+                             local_scope=true,
+                             lhs={type=P.nodes.Identifier, lhs="*tmp-00001"},
+                             rhs={type=P.nodes.BinaryOp,
+                                  op="+",
+                                  lhs={type=P.nodes.Identifier, lhs="*tmp-00002"},
+                                  rhs={type=P.nodes.Number, lhs=3}}},
+                        [3]={type=P.nodes.BinaryOp,
+                             op="+",
+                             lhs={type=P.nodes.Identifier, lhs="*tmp-00001"},
+                             rhs={type=P.nodes.Number, lhs=4}}}})
+
+local ast = P.parse(T.tokenize("local x = 1 + 2\nlocal y = 3\nx + y - 4"))
+C.remove_complex_operands(ast)
+local result = {type=P.nodes.Chunk, body={}}
+C.explicate_control(ast, result)
+assertEq(result, {type=P.nodes.Chunk,
+                  body={[1]={type=P.nodes.Assignment,
+                             local_scope=true,
+                             lhs={type=P.nodes.Identifier, lhs="x"},
+                             rhs={type=P.nodes.BinaryOp,
+                                  op="+",
+                                  lhs={type=P.nodes.Number, lhs=1},
+                                  rhs={type=P.nodes.Number, lhs=2}}},
+                        [2]={type=P.nodes.Assignment,
+                             local_scope=true,
+                             lhs={type=P.nodes.Identifier, lhs="y"},
+                             rhs={type=P.nodes.Number, lhs=3}},
+                        [3]={type=P.nodes.Assignment,
+                             local_scope=true,
+                             lhs={type=P.nodes.Identifier, lhs="*tmp-00001"},
+                             rhs={type=P.nodes.BinaryOp,
+                                  op="+",
+                                  lhs={type=P.nodes.Identifier, lhs="x"},
+                                  rhs={type=P.nodes.Identifier, lhs="y"}}},
+                        [4]={type=P.nodes.BinaryOp,
+                             op="-",
+                             lhs={type=P.nodes.Identifier, lhs="*tmp-00001"},
+                             rhs={type=P.nodes.Number, lhs=4}}}})
+
+assertExplicateEvalEq("local x = 1 + 2\nlocal y = 3\nx + y + 4")

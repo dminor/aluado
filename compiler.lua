@@ -158,13 +158,30 @@ function compiler.remove_complex_operands(ast, state)
  end
 end
 
-compiler.passes = {
-  compiler.uniquify,
-  compiler.remove_complex_operands,
-}
+function compiler.explicate_control(ast, result)
+  if ast.type == P.nodes.Chunk then
+    for _, statement in ipairs(ast.body) do
+      compiler.explicate_control(statement, result)
+    end
+  elseif ast.type == P.nodes.Assignment then
+    if ast.rhs.type == P.nodes.Chunk then
+      local last = table.remove(ast.rhs.body)
+      compiler.explicate_control(ast.rhs, result)
+      ast.rhs = last
+    end
+    table.insert(result.body, ast)
+  elseif ast.type == P.nodes.BinaryOp then
+    table.insert(result.body, ast)
+  elseif ast.type == P.nodes.UnaryOp then
+    table.insert(result.body, ast)
+  end
+end
 
 function compiler.compile(ast)
-
+  compiler.uniquify(ast)
+  compiler.remove_complex_operands(ast)
+  local result = {type=P.nodes.Chunk, body={}}
+  compiler.explicate_control(ast, result)
 end
 
 return compiler
