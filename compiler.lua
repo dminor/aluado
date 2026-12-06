@@ -177,11 +177,52 @@ function compiler.explicate_control(ast, result)
   end
 end
 
+function compiler.select_instructions(ast, result)
+
+  function extract_arg(v)
+    if v.type == P.nodes.Identifier then
+      return v.lhs
+    else
+      return string.format("$%d", v.lhs)
+    end
+  end
+
+  if ast.type == P.nodes.Chunk then
+    for _, statement in ipairs(ast.body) do
+      compiler.select_instructions(statement, result)
+    end
+  elseif ast.type == P.nodes.Assignment then
+    if ast.rhs.type == P.nodes.Chunk then
+      local last = table.remove(ast.rhs.body)
+      compiler.explicate_control(ast.rhs, result)
+      ast.rhs = last
+    end
+    table.insert(result.body, ast)
+  elseif ast.type == P.nodes.BinaryOp then
+    local op = "addq"
+    if ast.op == "-" then
+      op = "subq"
+    end
+    local result = {
+      op,
+      extract_arg(ast.lhs),
+      extract_arg(ast.rhs)
+    }
+    table.insert(result.body, result)
+  elseif ast.type == P.nodes.UnaryOp then
+    table.insert(result.body, "todo")
+  elseif ast.type == P.nodes.Number then
+    table.insert(result.body, "todo")
+  end
+end
+
 function compiler.compile(ast)
   compiler.uniquify(ast)
   compiler.remove_complex_operands(ast)
-  local result = {type=P.nodes.Chunk, body={}}
-  compiler.explicate_control(ast, result)
+  local explicated = {type=P.nodes.Chunk, body={}}
+  compiler.explicate_control(ast, explicated)
+  local x86_instrs = {type=P.nodes.Chunk, body={}}
+  compiler.select_instructions(explicated, x86_instrs)
 end
 
 return compiler
