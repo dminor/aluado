@@ -37,6 +37,16 @@ function assertExplicateEvalEq(str)
   assert(a == b, string.format("expected: %s, received: %s", a, b))
 end
 
+function assertSelectInstructionsEq(str, expected)
+  local ast = P.parse(T.tokenize(str))
+  C.remove_complex_operands(ast)
+  local result = {type=P.nodes.Chunk, body={}}
+  C.explicate_control(ast, result)
+  local x86_instrs = {}
+  C.select_instructions(result, x86_instrs)
+  assertEq(x86_instrs, expected)
+end
+
 local ast = P.parse(T.tokenize("x = 1\nlocal x = 2\nx + 1\n"))
 C.uniquify(ast)
 assertEq(ast, {type=P.nodes.Chunk,
@@ -216,3 +226,48 @@ assertEq(result, {type=P.nodes.Chunk,
                              rhs={type=P.nodes.Number, lhs=4}}}})
 
 assertExplicateEvalEq("local x = 1 + 2\nlocal y = 3\nx + y + 4")
+
+assertSelectInstructionsEq("local x = 1 + 2\nlocal y = 3\nx + y - 4",
+                           {{"movq", "$1", "x"},
+                            {"addq", "$2", "x"},
+                            {"movq", "$3", "y"},
+                            {"movq", "x", "*tmp-00001"},
+                            {"addq", "y", "*tmp-00001"},
+                            {"movq", "*tmp-00001", "%rax"},
+                            {"subq", "$4", "%rax"},
+                            {"jmp", "conclusion"}})
+
+assertSelectInstructionsEq("x = 1\nx = x + 1",
+                           {{"movq", "$1", "x"},
+                            {"addq", "$1", "x"},
+                            {"jmp", "conclusion"}})
+
+assertSelectInstructionsEq("x = 1\nx = 1 + x",
+                           {{"movq", "$1", "x"},
+                            {"addq", "$1", "x"},
+                            {"jmp", "conclusion"}})
+
+assertSelectInstructionsEq("x = 1\nx = x - 1",
+                           {{"movq", "$1", "x"},
+                            {"subq", "$1", "x"},
+                            {"jmp", "conclusion"}})
+
+assertSelectInstructionsEq("x = 1\nx = 1 - x",
+                           {{"movq", "$1", "x"},
+                            {"negq", "x"},
+                            {"addq", "$1", "x"},
+                            {"jmp", "conclusion"}})
+
+assertSelectInstructionsEq("x = 1\nx = -x",
+                           {{"movq", "$1", "x"},
+                            {"negq", "x"},
+                            {"jmp", "conclusion"}})
+
+assertSelectInstructionsEq("x = 1\nx = --x",
+                           {{"movq", "$1", "x"},
+                            {"movq", "x", "*tmp-00001"},
+                            {"negq", "*tmp-00001"},
+                            {"movq", "*tmp-00001", "x"},
+                            {"negq", "x"},
+                            {"jmp", "conclusion"}})
+

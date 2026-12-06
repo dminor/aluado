@@ -177,11 +177,90 @@ function compiler.explicate_control(ast, result)
   end
 end
 
+function compiler.select_instructions(ast, result, is_tail, target)
+  function extract_arg(v)
+    if v.type == P.nodes.Identifier then
+      return v.lhs
+    else
+      return string.format("$%d", v.lhs)
+    end
+  end
+
+  if ast.type == P.nodes.Chunk then
+    for i, statement in ipairs(ast.body) do
+      compiler.select_instructions(statement, result, i == #ast.body)
+    end
+  elseif ast.type == P.nodes.Assignment then
+    assert(ast.lhs.type == P.nodes.Identifier)
+    compiler.select_instructions(ast.rhs, result, is_tail, ast.lhs.lhs)
+  elseif ast.type == P.nodes.BinaryOp then
+    if not target then
+      if is_tail then
+        target = "%rax"
+      else
+        -- if there's no target and we're not in tail position,
+        -- this has no effect
+        return
+      end
+    end
+    local lhs = extract_arg(ast.lhs)
+    local rhs = extract_arg(ast.rhs)
+    if target == lhs then
+      if ast.op == "+" then
+        table.insert(result, {"addq", rhs, target})
+      else
+        table.insert(result, {"subq", rhs, target})
+      end
+    elseif target == rhs then
+      if ast.op == "+" then
+        table.insert(result, {"addq", lhs, target})
+      else
+        table.insert(result, {"negq", target})
+        table.insert(result, {"addq", lhs, target})
+      end
+    else
+      table.insert(result, {"movq", lhs, target})
+      if ast.op == "+" then
+        table.insert(result, {"addq", rhs, target})
+      else
+        table.insert(result, {"subq", rhs, target})
+      end
+    end
+    if is_tail then
+      table.insert(result, {"jmp", "conclusion"})
+    end
+  elseif ast.type == P.nodes.UnaryOp then
+    if not target then
+      if is_tail then
+        target = "%rax"
+      else
+        -- if there's no target and we're not in tail position,
+        -- this has no effect
+        return
+      end
+    end
+    local lhs = extract_arg(ast.lhs)
+    if target == lhs then
+      table.insert(result, {"negq", target})
+    else
+      table.insert(result, {"movq", extract_arg(ast.lhs), target})
+      table.insert(result, {"negq", target})
+    end
+    if is_tail then
+      table.insert(result, {"jmp", "conclusion"})
+    end
+  elseif ast.type == P.nodes.Identifier or ast.type == P.nodes.Number then
+    table.insert(result, {"movq", extract_arg(ast), target})
+  end
+end
+
 function compiler.compile(ast)
   compiler.uniquify(ast)
   compiler.remove_complex_operands(ast)
-  local result = {type=P.nodes.Chunk, body={}}
-  compiler.explicate_control(ast, result)
+  local explicated = {type=P.nodes.Chunk, body={}}
+  compiler.explicate_control(ast, explicated)
+  local x86_instrs = {type=P.nodes.Chunk, body={}}
+  compiler.select_instructions(explicated, x86_instrs)
 end
 
 return compiler
