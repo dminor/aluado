@@ -254,13 +254,57 @@ function compiler.select_instructions(ast, result, is_tail, target)
   end
 end
 
+function compiler.assign_homes(instrs)
+  function is_var(str)
+    local first = string.sub(str, 1, 1)
+    return first ~= "%" and first ~= "$"
+  end
+  local vars = {}
+  local frame_size = 0
+  for _, instr in ipairs(instrs) do
+    if instr[1] ~= "jmp" then
+      for i = 2,3 do
+        local maybe_var = instr[i]
+        if maybe_var and is_var(maybe_var) then
+          local new_var = vars[maybe_var]
+          if not new_var then
+            frame_size = frame_size + 8
+            new_var = string.format("-%d(%%rbp)", frame_size)
+            vars[maybe_var] = new_var
+          end
+          instr[i] = new_var
+        end
+      end
+    end
+  end
+  return frame_size
+end
+
+function compiler.patch_instructions(instrs)
+  function is_var(str)
+    return string.find(str, "(%rbp)") ~= nil
+  end
+
+  for i=#instrs, 1, -1 do
+    local instr = instrs[i]
+    local first = instr[2]
+    local second = instr[3]
+    if first and second and is_var(first) and is_var(second) then
+      table.insert(instrs, i, {"movq", first, "%rax"})
+      instrs[i + 1][2] = "%rax"
+    end
+  end
+end
+
 function compiler.compile(ast)
   compiler.uniquify(ast)
   compiler.remove_complex_operands(ast)
   local explicated = {type=P.nodes.Chunk, body={}}
   compiler.explicate_control(ast, explicated)
-  local x86_instrs = {type=P.nodes.Chunk, body={}}
-  compiler.select_instructions(explicated, x86_instrs)
+  local instrs = {type=P.nodes.Chunk, body={}}
+  compiler.select_instructions(explicated, instrs)
+  local frame_size = compiler.assign_homes(instrs)
+  compiler.patch_instructions(instrs)
 end
 
 return compiler

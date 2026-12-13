@@ -42,9 +42,33 @@ function assertSelectInstructionsEq(str, expected)
   C.remove_complex_operands(ast)
   local result = {type=P.nodes.Chunk, body={}}
   C.explicate_control(ast, result)
-  local x86_instrs = {}
-  C.select_instructions(result, x86_instrs)
-  assertEq(x86_instrs, expected)
+  local instrs = {}
+  C.select_instructions(result, instrs)
+  assertEq(instrs, expected)
+end
+
+function assertAssignHomesEq(str, expected, expected_frame_size)
+  local ast = P.parse(T.tokenize(str))
+  C.remove_complex_operands(ast)
+  local result = {type=P.nodes.Chunk, body={}}
+  C.explicate_control(ast, result)
+  local instrs = {}
+  C.select_instructions(result, instrs)
+  local frame_size = C.assign_homes(instrs)
+  assertEq(instrs, expected)
+  assert(frame_size == expected_frame_size)
+end
+
+function assertPatchInstructionsEq(str, expected)
+  local ast = P.parse(T.tokenize(str))
+  C.remove_complex_operands(ast)
+  local result = {type=P.nodes.Chunk, body={}}
+  C.explicate_control(ast, result)
+  local instrs = {}
+  C.select_instructions(result, instrs)
+  C.assign_homes(instrs)
+  C.patch_instructions(instrs)
+  assertEq(instrs, expected)
 end
 
 local ast = P.parse(T.tokenize("x = 1\nlocal x = 2\nx + 1\n"))
@@ -271,3 +295,29 @@ assertSelectInstructionsEq("x = 1\nx = --x",
                             {"negq", "x"},
                             {"jmp", "conclusion"}})
 
+assertAssignHomesEq("local x = 1 + 2\nlocal y = 3\nx + y - 4",
+                    {{"movq", "$1", "-8(%rbp)"},
+                     {"addq", "$2", "-8(%rbp)"},
+                     {"movq", "$3", "-16(%rbp)"},
+                     {"movq", "-8(%rbp)", "-24(%rbp)"},
+                     {"addq", "-16(%rbp)", "-24(%rbp)"},
+                     {"movq", "-24(%rbp)", "%rax"},
+                     {"subq", "$4", "%rax"},
+                     {"jmp", "conclusion"}}, 24)
+
+assertAssignHomesEq("x = 1\nx = -x",
+                    {{"movq", "$1", "-8(%rbp)"},
+                     {"negq", "-8(%rbp)"},
+                     {"jmp", "conclusion"}}, 8)
+
+assertPatchInstructionsEq("local x = 1 + 2\nlocal y = 3\nx + y - 4",
+                          {{"movq", "$1", "-8(%rbp)"},
+                           {"addq", "$2", "-8(%rbp)"},
+                           {"movq", "$3", "-16(%rbp)"},
+                           {"movq", "-8(%rbp)", "%rax"},
+                           {"movq", "%rax", "-24(%rbp)"},
+                           {"movq", "-16(%rbp)", "%rax"},
+                           {"addq", "%rax", "-24(%rbp)"},
+                           {"movq", "-24(%rbp)", "%rax"},
+                           {"subq", "$4", "%rax"},
+                           {"jmp", "conclusion"}})
