@@ -1,4 +1,5 @@
 compiler = {}
+local P = require "parser"
 
 function compiler.uniquify(ast, state)
   -- This pass renames shadowed variables so every variable
@@ -227,7 +228,7 @@ function compiler.select_instructions(ast, result, is_tail, target)
       end
     end
     if is_tail then
-      table.insert(result, {"jmp", "conclusion"})
+      table.insert(result, {"jmp", "done"})
     end
   elseif ast.type == P.nodes.UnaryOp then
     if not target then
@@ -247,7 +248,7 @@ function compiler.select_instructions(ast, result, is_tail, target)
       table.insert(result, {"negq", target})
     end
     if is_tail then
-      table.insert(result, {"jmp", "conclusion"})
+      table.insert(result, {"jmp", "done"})
     end
   elseif ast.type == P.nodes.Identifier or ast.type == P.nodes.Number then
     table.insert(result, {"movq", extract_arg(ast), target})
@@ -296,6 +297,27 @@ function compiler.patch_instructions(instrs)
   end
 end
 
+function compiler.add_prelude_and_conclusion(instrs, frame_size)
+  table.insert(instrs, 1, {".section", ".note.GNU-stack, \"\", @progbits"})
+  table.insert(instrs, 2, {".text"})
+  table.insert(instrs, 3, {".globl", "main"})
+  table.insert(instrs, 4, {"main:"})
+  table.insert(instrs, 5, {"pushq", "%rbp"})
+  table.insert(instrs, 6, {"movq", "%rsp", "%rbp"})
+
+  -- x86 stack frames must by 16-byte aligned
+  if frame_size % 16 ~= 0 then
+    frame_size = frame_size + 8
+  end
+  local frame_size_arg = string.format("$%d", frame_size)
+  table.insert(instrs, 7, {"subq", frame_size_arg, "%rsp"})
+
+  table.insert(instrs, {"done:"})
+  table.insert(instrs, {"addq", frame_size_arg, "%rsp"})
+  table.insert(instrs, {"popq", "%rbp"})
+  table.insert(instrs, {"retq"})
+end
+
 function compiler.compile(ast)
   compiler.uniquify(ast)
   compiler.remove_complex_operands(ast)
@@ -305,6 +327,8 @@ function compiler.compile(ast)
   compiler.select_instructions(explicated, instrs)
   local frame_size = compiler.assign_homes(instrs)
   compiler.patch_instructions(instrs)
+  compiler.add_prelude_and_conclusion(instrs, frame_size)
+  return instrs
 end
 
 return compiler

@@ -259,33 +259,33 @@ assertSelectInstructionsEq("local x = 1 + 2\nlocal y = 3\nx + y - 4",
                             {"addq", "y", "*tmp-00001"},
                             {"movq", "*tmp-00001", "%rax"},
                             {"subq", "$4", "%rax"},
-                            {"jmp", "conclusion"}})
+                            {"jmp", "done"}})
 
 assertSelectInstructionsEq("x = 1\nx = x + 1",
                            {{"movq", "$1", "x"},
                             {"addq", "$1", "x"},
-                            {"jmp", "conclusion"}})
+                            {"jmp", "done"}})
 
 assertSelectInstructionsEq("x = 1\nx = 1 + x",
                            {{"movq", "$1", "x"},
                             {"addq", "$1", "x"},
-                            {"jmp", "conclusion"}})
+                            {"jmp", "done"}})
 
 assertSelectInstructionsEq("x = 1\nx = x - 1",
                            {{"movq", "$1", "x"},
                             {"subq", "$1", "x"},
-                            {"jmp", "conclusion"}})
+                            {"jmp", "done"}})
 
 assertSelectInstructionsEq("x = 1\nx = 1 - x",
                            {{"movq", "$1", "x"},
                             {"negq", "x"},
                             {"addq", "$1", "x"},
-                            {"jmp", "conclusion"}})
+                            {"jmp", "done"}})
 
 assertSelectInstructionsEq("x = 1\nx = -x",
                            {{"movq", "$1", "x"},
                             {"negq", "x"},
-                            {"jmp", "conclusion"}})
+                            {"jmp", "done"}})
 
 assertSelectInstructionsEq("x = 1\nx = --x",
                            {{"movq", "$1", "x"},
@@ -293,7 +293,7 @@ assertSelectInstructionsEq("x = 1\nx = --x",
                             {"negq", "*tmp-00001"},
                             {"movq", "*tmp-00001", "x"},
                             {"negq", "x"},
-                            {"jmp", "conclusion"}})
+                            {"jmp", "done"}})
 
 assertAssignHomesEq("local x = 1 + 2\nlocal y = 3\nx + y - 4",
                     {{"movq", "$1", "-8(%rbp)"},
@@ -303,12 +303,12 @@ assertAssignHomesEq("local x = 1 + 2\nlocal y = 3\nx + y - 4",
                      {"addq", "-16(%rbp)", "-24(%rbp)"},
                      {"movq", "-24(%rbp)", "%rax"},
                      {"subq", "$4", "%rax"},
-                     {"jmp", "conclusion"}}, 24)
+                     {"jmp", "done"}}, 24)
 
 assertAssignHomesEq("x = 1\nx = -x",
                     {{"movq", "$1", "-8(%rbp)"},
                      {"negq", "-8(%rbp)"},
-                     {"jmp", "conclusion"}}, 8)
+                     {"jmp", "done"}}, 8)
 
 assertPatchInstructionsEq("local x = 1 + 2\nlocal y = 3\nx + y - 4",
                           {{"movq", "$1", "-8(%rbp)"},
@@ -320,4 +320,4 @@ assertPatchInstructionsEq("local x = 1 + 2\nlocal y = 3\nx + y - 4",
                            {"addq", "%rax", "-24(%rbp)"},
                            {"movq", "-24(%rbp)", "%rax"},
                            {"subq", "$4", "%rax"},
-                           {"jmp", "conclusion"}})
+                           {"jmp", "done"}})

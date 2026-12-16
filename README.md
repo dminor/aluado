@@ -21,7 +21,7 @@ The plan is to follow the compiler implementation described for Racket in
 by Jeremy G. Siek, to implement a compiler for a subset of Lua, written in Lua.
 
 * ☑ Initial interpreter with support for integers and variables
-* ☐ Initial compiler with support for integers and variables
+* ☑ Initial compiler with support for integers and variables
 * ☐ Register allocator 
 * ☐ Loops
 * ☐ Tables and garbage collection
