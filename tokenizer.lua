@@ -8,6 +8,7 @@ tokenizer.tokens = {
 
   -- Keywords
   LOCAL="local",
+  RETURN="return",
 
   -- Literals
   NUM="num",
@@ -45,6 +46,8 @@ function tokenizer.tokenize(source)
         if str then
           if str == "local" then
             table.insert(result, tokenizer.tokens.LOCAL)
+          elseif str == "return" then
+            table.insert(result, tokenizer.tokens.RETURN)
           else
             table.insert(result, tokenizer.tokens.ID)
             table.insert(result, str)

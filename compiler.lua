@@ -15,6 +15,8 @@ function compiler.uniquify(ast, state)
       compiler.uniquify(statement, state)
     end
     table.remove(state.env)
+  elseif ast.type == P.nodes.Return then
+    compiler.uniquify(ast.lhs, state)
   elseif ast.type == P.nodes.Assignment then
     compiler.uniquify(ast.rhs, state)
     assert(ast.lhs.type == P.nodes.Identifier)
@@ -74,6 +76,8 @@ function compiler.remove_complex_operands(ast, state)
     for _, statement in ipairs(ast.body) do
       compiler.remove_complex_operands(statement, state)
     end
+  elseif ast.type == P.nodes.Return then
+    compiler.remove_complex_operands(ast.lhs, state)
   elseif ast.type == P.nodes.Assignment then
     compiler.remove_complex_operands(ast.rhs, state)
   elseif ast.type == P.nodes.BinaryOp then
@@ -164,6 +168,13 @@ function compiler.explicate_control(ast, result)
     for _, statement in ipairs(ast.body) do
       compiler.explicate_control(statement, result)
     end
+  elseif ast.type == P.nodes.Return then
+    if ast.lhs.type == P.nodes.Chunk then
+      local last = table.remove(ast.lhs.body)
+      compiler.explicate_control(ast.lhs, result)
+      ast.lhs = last
+    end
+    table.insert(result.body, ast)
   elseif ast.type == P.nodes.Assignment then
     if ast.rhs.type == P.nodes.Chunk then
       local last = table.remove(ast.rhs.body)
@@ -191,19 +202,13 @@ function compiler.select_instructions(ast, result, is_tail, target)
     for i, statement in ipairs(ast.body) do
       compiler.select_instructions(statement, result, i == #ast.body)
     end
+  elseif ast.type == P.nodes.Return then
+    assert(is_tail)
+    compiler.select_instructions(ast.lhs, result, is_tail, "%rax")
   elseif ast.type == P.nodes.Assignment then
     assert(ast.lhs.type == P.nodes.Identifier)
     compiler.select_instructions(ast.rhs, result, is_tail, ast.lhs.lhs)
   elseif ast.type == P.nodes.BinaryOp then
-    if not target then
-      if is_tail then
-        target = "%rax"
-      else
-        -- if there's no target and we're not in tail position,
-        -- this has no effect
-        return
-      end
-    end
     local lhs = extract_arg(ast.lhs)
     local rhs = extract_arg(ast.rhs)
     if target == lhs then
@@ -231,15 +236,6 @@ function compiler.select_instructions(ast, result, is_tail, target)
       table.insert(result, {"jmp", "done"})
     end
   elseif ast.type == P.nodes.UnaryOp then
-    if not target then
-      if is_tail then
-        target = "%rax"
-      else
-        -- if there's no target and we're not in tail position,
-        -- this has no effect
-        return
-      end
-    end
     local lhs = extract_arg(ast.lhs)
     if target == lhs then
       table.insert(result, {"negq", target})

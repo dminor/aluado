@@ -17,6 +17,8 @@ function interpreter.eval(ast, state)
     end
     table.remove(state.env)
     return result
+  elseif ast.type == P.nodes.Return then
+    return interpreter.eval(ast.lhs, state)
   elseif ast.type == P.nodes.Assignment then
     assert(ast.lhs.type == P.nodes.Identifier)
     local id = ast.lhs.lhs

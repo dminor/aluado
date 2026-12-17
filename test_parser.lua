@@ -22,62 +22,63 @@ function assertError(f, expected)
   assert(string.find(err, expected), string.format("expected: %s, received: %s", expected, err))
 end
 
-assertEq(P.parse(T.tokenize("2")), {type=P.nodes.Chunk,
-                                    body={[1]={type=P.nodes.Number, lhs=2}}})
-assertEq(P.parse(T.tokenize("-2")), {type=P.nodes.Chunk,
-                                     body={[1]={
-                                       type=P.nodes.UnaryOp,
-                                       op="-",
-                                       lhs={type=P.nodes.Number, lhs=2}}}})
-assertEq(P.parse(T.tokenize("--2")), {type=P.nodes.Chunk,
-                                     body={[1]={
-                                       type=P.nodes.UnaryOp,
-                                       op="-",
-                                       lhs={
-                                         type=P.nodes.UnaryOp,
-                                         op="-",
-                                         lhs={type=P.nodes.Number, lhs=2}}}}})
-assertEq(P.parse(T.tokenize("3-2")), {type=P.nodes.Chunk,
-                                      body={[1]={
-                                        type=P.nodes.BinaryOp,
-                                        op="-",
-                                        lhs={type=P.nodes.Number, lhs=3},
-                                        rhs={type=P.nodes.Number, lhs=2}}}})
-assertEq(P.parse(T.tokenize("3+2-5")), {type=P.nodes.Chunk,
-                                        body={[1]={type=P.nodes.BinaryOp,
-                                              op="-",
-                                              lhs={
-                                                type=P.nodes.BinaryOp,
-                                                op="+",
-                                                lhs={type=P.nodes.Number, lhs=3},
-                                                rhs={type=P.nodes.Number, lhs=2}},
-                                              rhs={
-                                                type=P.nodes.Number,
-                                                lhs=5
-                                              }}}})
-assertEq(P.parse(T.tokenize("-3+2-5")), {type=P.nodes.Chunk,
-                                         body={[1]={type=P.nodes.BinaryOp,
-                                               op="-",
-                                               lhs={
-                                                 type=P.nodes.BinaryOp,
-                                                 op="+",
-                                                 lhs={type=P.nodes.UnaryOp,
-                                                      op="-",
-                                                      lhs={type=P.nodes.Number,
-                                                           lhs=3}},
-                                                 rhs={type=P.nodes.Number, lhs=2}},
-                                               rhs={type=P.nodes.Number,
-                                                    lhs=5}}}})
-assertEq(P.parse(T.tokenize("1 2\n3")), {type=P.nodes.Chunk,
-                                         body={[1]={type=P.nodes.Number, lhs=1},
-                                               [2]={type=P.nodes.Number, lhs=2},
-                                               [3]={type=P.nodes.Number, lhs=3}}})
-assertEq(P.parse(T.tokenize("x")), {type=P.nodes.Chunk,
-                                    body={[1]={type=P.nodes.Identifier, lhs="x"}}})
-assertEq(P.parse(T.tokenize("-x")), {type=P.nodes.Chunk,
-                                     body={[1]={type=P.nodes.UnaryOp,
+assertEq(P.parse(T.tokenize("return 2")), {type=P.nodes.Chunk,
+                                    body={[1]={type=P.nodes.Return,
+                                               lhs={type=P.nodes.Number, lhs=2}}}})
+assertEq(P.parse(T.tokenize("return -2")), {type=P.nodes.Chunk,
+                                     body={[1]={type=P.nodes.Return,
+                                       lhs={type=P.nodes.UnaryOp,
+                                            op="-",
+                                            lhs={type=P.nodes.Number, lhs=2}}}}})
+assertEq(P.parse(T.tokenize("return --2")), {type=P.nodes.Chunk,
+                                     body={[1]={type=P.nodes.Return,
+                                       lhs={type=P.nodes.UnaryOp,
+                                            op="-",
+                                            lhs={type=P.nodes.UnaryOp,
+                                                 op="-",
+                                                 lhs={type=P.nodes.Number, lhs=2}}}}}})
+assertEq(P.parse(T.tokenize("return 3-2")), {type=P.nodes.Chunk,
+                                      body={[1]={type=P.nodes.Return,
+                                        lhs={type=P.nodes.BinaryOp,
+                                             op="-",
+                                             lhs={type=P.nodes.Number, lhs=3},
+                                             rhs={type=P.nodes.Number, lhs=2}}}}})
+assertEq(P.parse(T.tokenize("return 3+2-5")), {type=P.nodes.Chunk,
+                                               body={[1]={type=P.nodes.Return,
+                                                 lhs={
+                                                   type=P.nodes.BinaryOp,
+                                                   op="-",
+                                                   lhs={
+                                                     type=P.nodes.BinaryOp,
+                                                     op="+",
+                                                     lhs={type=P.nodes.Number, lhs=3},
+                                                     rhs={type=P.nodes.Number, lhs=2}},
+                                                   rhs={
+                                                     type=P.nodes.Number,
+                                                     lhs=5
+                                                   }}}}})
+assertEq(P.parse(T.tokenize("return -3+2-5")), {type=P.nodes.Chunk,
+                                         body={[1]={type=P.nodes.Return,
+                                           lhs={type=P.nodes.BinaryOp,
                                                 op="-",
-                                                lhs={type=P.nodes.Identifier, lhs="x"}}}})
+                                                lhs={
+                                                  type=P.nodes.BinaryOp,
+                                                  op="+",
+                                                  lhs={type=P.nodes.UnaryOp,
+                                                       op="-",
+                                                       lhs={type=P.nodes.Number,
+                                                            lhs=3}},
+                                                  rhs={type=P.nodes.Number, lhs=2}},
+                                                rhs={type=P.nodes.Number,
+                                                    lhs=5}}}}})
+assertEq(P.parse(T.tokenize("return x")), {type=P.nodes.Chunk,
+                                    body={[1]={type=P.nodes.Return,
+                                               lhs={type=P.nodes.Identifier, lhs="x"}}}})
+assertEq(P.parse(T.tokenize("return -x")), {type=P.nodes.Chunk,
+                                     body={[1]={type=P.nodes.Return,
+                                                lhs={type=P.nodes.UnaryOp,
+                                                     op="-",
+                                                     lhs={type=P.nodes.Identifier, lhs="x"}}}}})
 assertEq(P.parse(T.tokenize("x = 2")), {type=P.nodes.Chunk,
                                         body={[1]={type=P.nodes.Assignment,
                                                    local_scope=false,
@@ -108,4 +109,7 @@ assertEq(P.parse(T.tokenize("x = 2 + 3")), {type=P.nodes.Chunk,
                                                               lhs=2,
                                                             }}}}})
 
-assertError(function () P.parse(T.tokenize("+2")) end, "unexpected token: +")
+assertError(function () P.parse(T.tokenize("+2")) end, "unexpected symbol near '+")
+assertError(function () P.parse(T.tokenize("2")) end, "unexpected symbol near '2")
+assertError(function () P.parse(T.tokenize("2 3\n4")) end, "unexpected symbol near '2")
+assertError(function () P.parse(T.tokenize("return 2\nreturn 3")) end, "expected <eof> near 'return")

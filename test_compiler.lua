@@ -71,7 +71,7 @@ function assertPatchInstructionsEq(str, expected)
   assertEq(instrs, expected)
 end
 
-local ast = P.parse(T.tokenize("x = 1\nlocal x = 2\nx + 1\n"))
+local ast = P.parse(T.tokenize("x = 1\nlocal x = 2\nreturn x + 1\n"))
 C.uniquify(ast)
 assertEq(ast, {type=P.nodes.Chunk,
                body={[1]={type=P.nodes.Assignment,
@@ -86,10 +86,11 @@ assertEq(ast, {type=P.nodes.Chunk,
                                lhs="*x-00001"},
                           rhs={type=P.nodes.Number,
                                lhs=2}},
-                     [3]={type=P.nodes.BinaryOp,
-                          op="+",
-                          lhs={type=P.nodes.Identifier, lhs="*x-00001"},
-                          rhs={type=P.nodes.Number, lhs=1}}}})
+                     [3]={type=P.nodes.Return,
+                          lhs={type=P.nodes.BinaryOp,
+                               op="+",
+                               lhs={type=P.nodes.Identifier, lhs="*x-00001"},
+                               rhs={type=P.nodes.Number, lhs=1}}}}})
 
 local ast = P.parse(T.tokenize("x = 1\nlocal x = -x\n"))
 C.uniquify(ast)
@@ -132,72 +133,74 @@ assertEq(ast, {type=P.nodes.Chunk,
                                lhs={type=P.nodes.Identifier, lhs="*x-00001"},
                                rhs={type=P.nodes.Number, lhs=1}}}}})
 
-local ast = P.parse(T.tokenize("1 + 2"))
+local ast = P.parse(T.tokenize("return 1 + 2"))
 C.remove_complex_operands(ast)
 assertEq(ast, {type=P.nodes.Chunk,
-               body={[1]={type=P.nodes.BinaryOp,
-                          op="+",
-                          lhs={type=P.nodes.Number,
-                               lhs=1},
-                          rhs={type=P.nodes.Number,
-                               lhs=2}}}})
+               body={[1]={type=P.nodes.Return,
+                          lhs={type=P.nodes.BinaryOp,
+                               op="+",
+                               lhs={type=P.nodes.Number, lhs=1},
+                               rhs={type=P.nodes.Number, lhs=2}}}}})
 
-local ast = P.parse(T.tokenize("1 + 2 + 3"))
+local ast = P.parse(T.tokenize("return 1 + 2 + 3"))
 C.remove_complex_operands(ast)
 assertEq(ast, {type=P.nodes.Chunk,
-               body={[1]={type=P.nodes.Chunk,
-                          body={[1]={type=P.nodes.Assignment,
-                                     local_scope=true,
-                                     lhs={type=P.nodes.Identifier,
-                                          lhs="*tmp-00001"},
-                                     rhs={type=P.nodes.BinaryOp,
+               body={[1]={type=P.nodes.Return,
+                          lhs={type=P.nodes.Chunk,
+                               body={[1]={type=P.nodes.Assignment,
+                                          local_scope=true,
+                                          lhs={type=P.nodes.Identifier,
+                                               lhs="*tmp-00001"},
+                                          rhs={type=P.nodes.BinaryOp,
+                                               op="+",
+                                               lhs={type=P.nodes.Number,
+                                                    lhs=1},
+                                               rhs={type=P.nodes.Number,
+                                                    lhs=2}}},
+                                     [2]={type=P.nodes.BinaryOp,
                                           op="+",
-                                          lhs={type=P.nodes.Number,
-                                               lhs=1},
+                                          lhs={type=P.nodes.Identifier,
+                                               lhs="*tmp-00001"},
                                           rhs={type=P.nodes.Number,
-                                               lhs=2}}},
-                                [2]={type=P.nodes.BinaryOp,
-                                     op="+",
-                                     lhs={type=P.nodes.Identifier,
-                                          lhs="*tmp-00001"},
-                                     rhs={type=P.nodes.Number,
-                                          lhs=3}}}}}})
+                                               lhs=3}}}}}}})
 
-assertEvalEq("1 + 2 + 3", C.remove_complex_operands)
-assertEvalEq("1 + 2 + 3 + 4", C.remove_complex_operands)
+assertEvalEq("return 1 + 2 + 3", C.remove_complex_operands)
+assertEvalEq("return 1 + 2 + 3 + 4", C.remove_complex_operands)
 
-local ast = P.parse(T.tokenize("-1"))
+local ast = P.parse(T.tokenize("return -1"))
 C.remove_complex_operands(ast)
 assertEq(ast, {type=P.nodes.Chunk,
-               body={[1]={type=P.nodes.UnaryOp,
-                          op="-",
-                          lhs={type=P.nodes.Number,
-                               lhs=1}}}})
+               body={[1]={type=P.nodes.Return,
+                          lhs={type=P.nodes.UnaryOp,
+                               op="-",
+                               lhs={type=P.nodes.Number,
+                                    lhs=1}}}}})
 
-local ast = P.parse(T.tokenize("1 - -2"))
+local ast = P.parse(T.tokenize("return 1 - -2"))
 C.remove_complex_operands(ast)
 assertEq(ast, {type=P.nodes.Chunk,
-               body={[1]={type=P.nodes.Chunk,
-                          body={[1]={type=P.nodes.Assignment,
-                                     local_scope=true,
-                                     lhs={type=P.nodes.Identifier,
-                                          lhs="*tmp-00001"},
-                                     rhs={type=P.nodes.UnaryOp,
+               body={[1]={type=P.nodes.Return,
+                          lhs={type=P.nodes.Chunk,
+                               body={[1]={type=P.nodes.Assignment,
+                                          local_scope=true,
+                                          lhs={type=P.nodes.Identifier,
+                                               lhs="*tmp-00001"},
+                                          rhs={type=P.nodes.UnaryOp,
+                                               op="-",
+                                               lhs={type=P.nodes.Number,
+                                                    lhs=2}}},
+                                     [2]={type=P.nodes.BinaryOp,
                                           op="-",
                                           lhs={type=P.nodes.Number,
-                                               lhs=2}}},
-                                [2]={type=P.nodes.BinaryOp,
-                                     op="-",
-                                     lhs={type=P.nodes.Number,
-                                          lhs=1},
-                                     rhs={type=P.nodes.Identifier,
-                                          lhs="*tmp-00001"}}}}}})
+                                               lhs=1},
+                                          rhs={type=P.nodes.Identifier,
+                                               lhs="*tmp-00001"}}}}}}})
 
-assertEvalEq("1 - -2", C.remove_complex_operands)
-assertEvalEq("-1 - -2", C.remove_complex_operands)
-assertEvalEq("-1 - -2 -3", C.remove_complex_operands)
+assertEvalEq("return 1 - -2", C.remove_complex_operands)
+assertEvalEq("return -1 - -2", C.remove_complex_operands)
+assertEvalEq("return -1 - -2 -3", C.remove_complex_operands)
 
-local ast = P.parse(T.tokenize("1 + 2 + 3 + 4"))
+local ast = P.parse(T.tokenize("return 1 + 2 + 3 + 4"))
 C.remove_complex_operands(ast)
 local result = {type=P.nodes.Chunk, body={}}
 C.explicate_control(ast, result)
@@ -216,12 +219,13 @@ assertEq(result, {type=P.nodes.Chunk,
                                   op="+",
                                   lhs={type=P.nodes.Identifier, lhs="*tmp-00002"},
                                   rhs={type=P.nodes.Number, lhs=3}}},
-                        [3]={type=P.nodes.BinaryOp,
-                             op="+",
-                             lhs={type=P.nodes.Identifier, lhs="*tmp-00001"},
-                             rhs={type=P.nodes.Number, lhs=4}}}})
+                        [3]={type=P.nodes.Return,
+                             lhs={type=P.nodes.BinaryOp,
+                                  op="+",
+                                  lhs={type=P.nodes.Identifier, lhs="*tmp-00001"},
+                                  rhs={type=P.nodes.Number, lhs=4}}}}})
 
-local ast = P.parse(T.tokenize("local x = 1 + 2\nlocal y = 3\nx + y - 4"))
+local ast = P.parse(T.tokenize("local x = 1 + 2\nlocal y = 3\nreturn x + y - 4"))
 C.remove_complex_operands(ast)
 local result = {type=P.nodes.Chunk, body={}}
 C.explicate_control(ast, result)
@@ -244,14 +248,15 @@ assertEq(result, {type=P.nodes.Chunk,
                                   op="+",
                                   lhs={type=P.nodes.Identifier, lhs="x"},
                                   rhs={type=P.nodes.Identifier, lhs="y"}}},
-                        [4]={type=P.nodes.BinaryOp,
-                             op="-",
-                             lhs={type=P.nodes.Identifier, lhs="*tmp-00001"},
-                             rhs={type=P.nodes.Number, lhs=4}}}})
+                        [4]={type=P.nodes.Return,
+                             lhs={type=P.nodes.BinaryOp,
+                                  op="-",
+                                  lhs={type=P.nodes.Identifier, lhs="*tmp-00001"},
+                                  rhs={type=P.nodes.Number, lhs=4}}}}})
 
-assertExplicateEvalEq("local x = 1 + 2\nlocal y = 3\nx + y + 4")
+assertExplicateEvalEq("local x = 1 + 2\nlocal y = 3\nreturn x + y + 4")
 
-assertSelectInstructionsEq("local x = 1 + 2\nlocal y = 3\nx + y - 4",
+assertSelectInstructionsEq("local x = 1 + 2\nlocal y = 3\nreturn x + y - 4",
                            {{"movq", "$1", "x"},
                             {"addq", "$2", "x"},
                             {"movq", "$3", "y"},
@@ -295,7 +300,7 @@ assertSelectInstructionsEq("x = 1\nx = --x",
                             {"negq", "x"},
                             {"jmp", "done"}})
 
-assertAssignHomesEq("local x = 1 + 2\nlocal y = 3\nx + y - 4",
+assertAssignHomesEq("local x = 1 + 2\nlocal y = 3\nreturn x + y - 4",
                     {{"movq", "$1", "-8(%rbp)"},
                      {"addq", "$2", "-8(%rbp)"},
                      {"movq", "$3", "-16(%rbp)"},
@@ -310,7 +315,7 @@ assertAssignHomesEq("x = 1\nx = -x",
                      {"negq", "-8(%rbp)"},
                      {"jmp", "done"}}, 8)
 
-assertPatchInstructionsEq("local x = 1 + 2\nlocal y = 3\nx + y - 4",
+assertPatchInstructionsEq("local x = 1 + 2\nlocal y = 3\nreturn x + y - 4",
                           {{"movq", "$1", "-8(%rbp)"},
                            {"addq", "$2", "-8(%rbp)"},
                            {"movq", "$3", "-16(%rbp)"},

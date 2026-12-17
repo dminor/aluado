@@ -4,8 +4,9 @@ Aluado is a compiler for a subset of Lua, written in Lua.
 
 ## Syntax
 
-    chunk       -> statement*
-    statement   -> assignment | expression
+    chunk       -> statement* [return]
+    statement   -> assignment
+    return      -> "return" expression
     assignment  -> "local"? identifier "=" expression
     expression  -> binary
     binary      -> unary ( ("+" | "-") unary)*

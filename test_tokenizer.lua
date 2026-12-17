@@ -36,3 +36,4 @@ assertEq(T.tokenize("asdf2"), {T.tokens.ID, "asdf2"})
 
 assertError(function () T.tokenize("23.22") end, "unexpected character: `.`")
 assertError(function () T.tokenize("2asdf") end, "malformed number near: `2asdf`")
+assertEq(T.tokenize("return 2"), {T.tokens.RETURN, T.tokens.NUM, 2})

@@ -7,9 +7,20 @@ parser.nodes = {
   Identifier="Identifier",
   UnaryOp="UnaryOp",
   BinaryOp="BinaryOp",
+  Return="Return",
   Assignment="Assignment",
   Chunk="Chunk",
 }
+
+function parse_error(msg, tokens, idx)
+  local token = tokens[idx]
+  if token == T.tokens.ID then
+    token = tokens[idx + 1]
+  elseif token == T.tokens.NUM then
+    token = tokens[idx + 1]
+  end
+  error(string.format(msg, token))
+end
 
 function identifier(idx, tokens)
   local result = {type=parser.nodes.Identifier}
@@ -21,7 +32,7 @@ function identifier(idx, tokens)
     result.lhs = tokens[idx]
     idx = idx + 1
   else
-    error(string.format("unexpected token: %s while parsing identifier", T.tokens[idx]))
+    parse_error("unexpected token: %s while parsing identifier", tokens, idx)
   end
 
   return idx, result
@@ -37,7 +48,7 @@ function number(idx, tokens)
     result.lhs = tokens[idx]
     idx = idx + 1
   else
-    error(string.format("unexpected token: %s while parsing number", T.tokens[idx]))
+    parse_error("unexpected token: %s while parsing number", tokens, idx)
   end
 
   return idx, result
@@ -49,7 +60,7 @@ function value(idx, tokens)
   elseif tokens[idx] == T.tokens.NUM then
     return number(idx, tokens)
   else
-    error(string.format("unexpected token: %s while parsing value", T.tokens[idx]))
+    parse_error("unexpected token: %s while parsing value", tokens, idx)
   end
 end
 
@@ -98,7 +109,7 @@ function assignment(idx, tokens)
   local lhs, rhs
   idx, lhs = identifier(idx, tokens)
   if tokens[idx] ~= T.tokens.EQUALS then
-    error(string.format("unexpected token: %s while parsing assignment, expected `=`", T.tokens[idx]))
+    parse_error("unexpected token: %s while parsing assignment, expected `=`", tokens, idx)
   end
   idx = idx + 1
   idx, rhs = expression(idx, tokens)
@@ -107,24 +118,43 @@ function assignment(idx, tokens)
   return idx, result
 end
 
+function return_statement(idx, tokens)
+  assert(tokens[idx] == T.tokens.RETURN)
+  local result = {type=parser.nodes.Return}
+  local lhs
+  idx = idx + 1
+  idx, lhs = expression(idx, tokens)
+  result.lhs = lhs
+  return idx, result
+end
+
 function statement(idx, tokens)
   if tokens[idx] == T.tokens.LOCAL then
     return assignment(idx, tokens)
+  elseif tokens[idx] == T.tokens.RETURN then
+    return return_statement(idx, tokens)
   elseif tokens[idx] == T.tokens.ID then
     local peek = tokens[idx + 2]
     if peek == T.tokens.EQUALS then
       return assignment(idx, tokens)
     end
   end
-  return expression(idx, tokens)
+  parse_error("unexpected symbol near '%s' while parsing statement", tokens, idx)
 end
 
 function chunk(tokens)
   local result = {type=parser.nodes.Chunk}
   local idx = 1
   local body = {}
+  local saw_return = false
   while idx < #tokens do
+    if saw_return then
+      parse_error("expected <eof> near '%s'", tokens, idx)
+    end
     idx, stmt = statement(idx, tokens)
+    if stmt.type == parser.nodes.Return then
+      saw_return = true
+    end
     table.insert(body, stmt)
   end
   result.body = body
