@@ -251,44 +251,174 @@ function compiler.select_instructions(ast, result, is_tail, target)
   end
 end
 
-function compiler.assign_homes(instrs)
+function compiler.liveness(instrs)
   function is_var(str)
-    local first = string.sub(str, 1, 1)
-    return first ~= "%" and first ~= "$"
+    return string.sub(str, 1, 1) ~= "$"
   end
-  local vars = {}
+
+  function update_liveness(current, reads, writes)
+    local result = {}
+    for k, _ in pairs(current) do
+      if writes[k] == nil then
+        result[k] = true
+      end
+    end
+    for k, _ in pairs(reads) do
+      result[k] = true
+    end
+    return result
+  end
+
+  local result = {}
+  local current = {}
+  for i=#instrs, 1, -1 do
+    local reads = {}
+    local writes = {}
+    local line = instrs[i]
+    local instr = line[1]
+    local first = line[2]
+    local second = line[3]
+    if instr == "jmp" then
+      -- for now, we only jump to the conclusion, which uses these two registers
+      reads["%rax"] = true
+      reads["%rsp"] = true
+    elseif instr == "negq" then
+      assert(is_var(first))
+      reads[first] = true
+      writes[first] = true
+    elseif instr == "movq" then
+      assert(is_var(second))
+      if is_var(first) then
+        reads[first] = true
+      end
+      writes[second] = true
+    else
+      assert(is_var(second))
+      if is_var(first) then
+        reads[first] = true
+      end
+      reads[second] = true
+      writes[second] = true
+    end
+    current = update_liveness(current, reads, writes)
+    table.insert(result, 1, current)
+  end
+  return result
+end
+
+function compiler.live_intervals(liveness)
+  local intervals = {}
+  local lookup = {}
+  for i, live_vars in ipairs(liveness) do
+    for var in pairs(live_vars) do
+      if lookup[var] == nil then
+        table.insert(intervals, {i, i, var})
+        lookup[var] = #intervals
+      else
+        intervals[lookup[var]][2] = i
+      end
+    end
+  end
+  return intervals
+end
+
+-- Linear scan register allocator, based on Poletto and Sarkar (1999)
+-- https://dl.acm.org/doi/10.1145/330249.330250
+function compiler.allocate_registers(intervals)
+  -- Caller saved registers.
+  local registers = {
+    "%rcx", "%rdx", "%rsi", "%rdi", "%r8", "%r9", "%r10", "%r11",
+  }
   local frame_size = 0
-  for _, instr in ipairs(instrs) do
-    if instr[1] ~= "jmp" then
-      for i = 2,3 do
-        local maybe_var = instr[i]
-        if maybe_var and is_var(maybe_var) then
-          local new_var = vars[maybe_var]
-          if not new_var then
-            frame_size = frame_size + 8
-            new_var = string.format("-%d(%%rbp)", frame_size)
-            vars[maybe_var] = new_var
-          end
-          instr[i] = new_var
+
+  local active = {}
+  for i, interval in ipairs(intervals) do
+    if string.sub(interval[3], 1, 1) == "%" then
+      -- already assigned to a register
+      interval[4] = interval[3]
+    else
+      -- expire old intervals
+      for j=#active, 1, -1 do
+        if intervals[active[j]][2] < interval[1] then
+          table.insert(registers, intervals[active[j]][4])
+          table.remove(active, j)
         end
+      end
+
+      -- all registers in use, spill an interval to the stack
+      if #registers == 0 then
+        -- find maximum endpoint in active
+        local spill = 1
+        for j=1, #active, 1 do
+          if intervals[active[j]][2] > intervals[active[spill]][2] then
+            spill = j
+          end
+        end
+
+        -- new location on stack
+        frame_size = frame_size + 8
+        local location = string.format("-%d(%%rbp)", frame_size)
+
+        if intervals[active[spill]][2] > interval[2] then
+          -- steal register from spill
+          interval[4] = intervals[active[spill]][4]
+          intervals[active[spill]][4] = location
+          active[spill] = i
+        else
+          interval[4] = location
+        end
+      else
+        table.insert(active, i)
+        local register = table.remove(registers)
+        interval[4] = register
       end
     end
   end
   return frame_size
 end
 
-function compiler.patch_instructions(instrs)
+function compiler.assign_homes(instrs, intervals)
   function is_var(str)
+    local first = string.sub(str, 1, 1)
+    return first ~= "%" and first ~= "$"
+  end
+
+  local vars = {}
+  for _, interval in ipairs(intervals) do
+    vars[interval[3]] = interval[4]
+  end
+
+  for _, instr in ipairs(instrs) do
+    if instr[1] ~= "jmp" then
+      for i = 2,3 do
+        local maybe_var = instr[i]
+        if maybe_var and is_var(maybe_var) then
+          local new_var = vars[maybe_var]
+          assert(new_var)
+          instr[i] = new_var
+        end
+      end
+    end
+  end
+end
+
+function compiler.patch_instructions(instrs)
+  function is_stack_var(str)
     return string.find(str, "(%rbp)") ~= nil
   end
 
   for i=#instrs, 1, -1 do
     local instr = instrs[i]
+    local op = instr[1]
     local first = instr[2]
     local second = instr[3]
-    if first and second and is_var(first) and is_var(second) then
-      table.insert(instrs, i, {"movq", first, "%rax"})
-      instrs[i + 1][2] = "%rax"
+    if first and second then
+      if op == "movq" and first == second then
+        table.remove(instrs, i)
+      elseif is_stack_var(first) and is_stack_var(second) then
+        table.insert(instrs, i, {"movq", first, "%rax"})
+        instrs[i + 1][2] = "%rax"
+      end
     end
   end
 end
@@ -321,7 +451,10 @@ function compiler.compile(ast)
   compiler.explicate_control(ast, explicated)
   local instrs = {type=P.nodes.Chunk, body={}}
   compiler.select_instructions(explicated, instrs)
-  local frame_size = compiler.assign_homes(instrs)
+  local liveness = compiler.liveness(instrs)
+  local intervals = compiler.live_intervals(liveness)
+  local frame_size = compiler.allocate_registers(intervals)
+  compiler.assign_homes(instrs, intervals)
   compiler.patch_instructions(instrs)
   compiler.add_prelude_and_conclusion(instrs, frame_size)
   return instrs

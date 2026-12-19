@@ -23,9 +23,10 @@ by Jeremy G. Siek, to implement a compiler for a subset of Lua, written in Lua.
 
 * ☑ Initial interpreter with support for integers and variables
 * ☑ Initial compiler with support for integers and variables
-* ☐ Register allocator 
+* ☑ Register allocator
+* ☐ Booleans and conditionals
 * ☐ Loops
 * ☐ Tables and garbage collection
-* ☐ Functions 
+* ☐ Functions
 * ☐ Lexically scoped functions
-* ☐ Dynamic typing 
+* ☐ Dynamic typing
